@@ -1,0 +1,17 @@
+button {
+  width: 130px;
+  height: 30px;
+  outline: none;
+  margin: 10px;
+  border: none;
+  border-radius: 2px;
+  &:hover{
+    cursor: pointer;
+    background-color: aqua;
+  }
+}
+
+button.current {
+  box-shadow: 0 0 0 2px white,
+              0 0 0 4px black;
+}

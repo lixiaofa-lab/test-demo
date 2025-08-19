@@ -1,0 +1,236 @@
+<!doctype html>
+<html>
+
+<head>
+  <!-- <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.css" />
+    <script src="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.js"></script> -->
+  <link rel="stylesheet" href="./dhtmlxgantt.css" />
+  <script src="./dhtmlxgantt.js"></script>
+  <style>
+    .task-segment {
+      position: absolute;
+      height: 100%;
+      top: 0;
+      opacity: 0.8;
+    }
+
+    .red-bar {
+      background-color: #F44336;
+      /* Red */
+    }
+
+    .yellow-bar {
+      background-color: #FFEB3B;
+      /* Yellow */
+    }
+
+    .blue-bar {
+      background-color: #2196F3;
+      /* Blue */
+    }
+
+    /* Hide the default task content since we are drawing our own */
+    .multi-color-task .gantt_task_content {
+      display: none;
+    }
+
+    .multi-color-task .gantt_task_line {
+      overflow: hidden;
+      background-color: transparent;
+      border: none;
+    }
+
+    .multi-color-task .gantt_task_progress {
+      display: none;
+    }
+
+    .custom-task-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="gantt_here" style="width: 100%; height: 600px"></div>
+  <script>
+    // 开启拖拽和调整大小
+    gantt.plugins({
+      tooltip: true,
+    })
+    gantt.config.drag_resize = true
+    gantt.config.drag_move = true
+
+
+    // 设置日期解析格式
+    gantt.config.date_format = "%d-%m-%Y %H:%i";
+    // gantt.config.xml_date is deprecated, but we set it for consistency with str_to_date usage
+    gantt.config.xml_date = "%d-%m-%Y %H:%i"; 
+
+
+    gantt.config.columns = [
+      { name: 'text', label: 'Task name', width: '*' },
+      { name: 'start_date', label: 'Start time', align: 'center', width: 120 },
+      { name: 'end_date', label: 'End time', align: 'center', width: 120 }
+    ]
+
+    // 自定义tooltips
+    gantt.templates.tooltip_text = function (start, end, task) {
+      const date_to_str = gantt.date.date_to_str("%Y-%m-%d %H:%i");
+      return "<b>Task:</b> " + task.text + "<br/>" +
+        "<b>Start:</b> " + date_to_str(start) + "<br/>" +
+        "<b>End:</b> " + date_to_str(end) + "<br/>" +
+        "<b>Mid 1:</b> " + task.mid1_date + "<br/>" +
+        "<b>Mid 2:</b> " + task.mid2_date;
+    };
+
+    gantt.templates.task_class = function (start, end, task) {
+      if (task.mid1_date && task.mid2_date) {
+        return "multi-color-task";
+      }
+      return "";
+    };
+
+    // 使用 addTaskLayer 自定义任务条渲染
+    gantt.addTaskLayer(function draw_multi_color_bar(task) {
+      if (task.mid1_date && task.mid2_date) {
+        const str_to_date = gantt.date.str_to_date(gantt.config.date_format);
+
+        const start = task.start_date;
+        const end = task.end_date;
+        const mid1 = str_to_date(task.mid1_date);
+        const mid2 = str_to_date(task.mid2_date);
+
+        if (!start || !end || !mid1 || !mid2 || isNaN(mid1) || isNaN(mid2)) {
+          return false;
+        }
+
+        const start_ts = start.valueOf();
+        const end_ts = end.valueOf();
+        const mid1_ts = mid1.valueOf();
+        const mid2_ts = mid2.valueOf();
+
+        const total_duration = end_ts - start_ts;
+        if (total_duration <= 0) {
+          return false;
+        }
+
+        const width1 = ((mid1_ts - start_ts) / total_duration) * 100;
+        const width2 = ((mid2_ts - mid1_ts) / total_duration) * 100;
+        const width3 = 100 - width1 - width2;
+
+        const el = document.createElement('div');
+        el.className = 'custom-task-container';
+
+        el.innerHTML =
+          '<div class="task-segment red-bar" style="left:0%; width:' + width1 + '%;"></div>' +
+          '<div class="task-segment yellow-bar" style="left:' + width1 + '%; width:' + width2 + '%;"></div>' +
+          '<div class="task-segment blue-bar" style="left:' + (width1 + width2) + '%; width:' + width3 + '%;"></div>';
+        return el;
+      }
+      return false;
+    });
+
+    let original_proportions = {};
+
+    function store_proportions(id) {
+      const task = gantt.getTask(id);
+      if (!task.mid1_date || !task.mid2_date) return;
+
+      const str_to_date = gantt.date.str_to_date(gantt.config.date_format);
+
+      const start_ms = task.start_date.valueOf();
+      const end_ms = task.end_date.valueOf();
+
+      const mid1 = str_to_date(task.mid1_date);
+      const mid2 = str_to_date(task.mid2_date);
+
+      if (!mid1 || !mid2 || isNaN(mid1) || isNaN(mid2)) return;
+
+      const mid1_ms = mid1.valueOf();
+      const mid2_ms = mid2.valueOf();
+      const total_duration = end_ms - start_ms;
+
+      if (total_duration > 0) {
+        original_proportions[id] = {
+          p1: (mid1_ms - start_ms) / total_duration,
+          p2: (mid2_ms - mid1_ms) / total_duration
+        };
+      }
+    }
+
+    function update_proportions(id) {
+      const task = gantt.getTask(id);
+      const props = original_proportions[id];
+      const date_to_str = gantt.date.date_to_str(gantt.config.date_format);
+
+      if (props) {
+        const start_ms = task.start_date.valueOf();
+        const end_ms = task.end_date.valueOf();
+        const new_total_duration = end_ms - start_ms;
+
+        const new_mid1_ms = start_ms + new_total_duration * props.p1;
+        const new_mid2_ms = new_mid1_ms + new_total_duration * props.p2;
+
+        // gantt expects dates to be strings in the format it's configured to parse
+        task.mid1_date = date_to_str(new Date(new_mid1_ms));
+        task.mid2_date = date_to_str(new Date(new_mid2_ms));
+
+        delete original_proportions[id];
+      }
+    }
+
+
+
+    gantt.attachEvent("onBeforeTaskDrag", function (id, mode, e) {
+      store_proportions(id);
+      return true;
+    });
+
+    gantt.attachEvent("onAfterTaskDrag", function (id, mode, e) {
+      update_proportions(id);
+      gantt.updateTask(id);
+    });
+
+    gantt.attachEvent("onBeforeTaskResize", function (id, mode, e) {
+      store_proportions(id);
+      return true;
+    });
+
+    gantt.attachEvent("onAfterTaskResize", function (id, mode, e) {
+      update_proportions(id);
+      gantt.updateTask(id);
+    });
+
+    // 设置时间刻度
+    gantt.config.scale_unit = 'day';
+    gantt.config.date_scale = '%d %M';
+    gantt.config.subscales = [
+      { unit: "month", step: 1, date: "%F, %Y" }
+    ];
+    gantt.config.scale_height = 50;
+
+
+    gantt.init('gantt_here')
+
+    gantt.parse({
+      data: [
+        {
+          id: 1, text: 'Task #1',
+          start_date: '02-04-2024 00:00', end_date: '08-04-2024 00:00',
+          mid1_date: '04-04-2024 00:00', mid2_date: '06-04-2024 00:00',
+          open: true
+        },
+        {
+          id: 2, text: 'Task #2',
+          start_date: '03-04-2024 00:00', end_date: '09-04-2024 00:00',
+          open: true
+        }
+      ],
+    });
+
+  </script>
+</body>
+
+</html>

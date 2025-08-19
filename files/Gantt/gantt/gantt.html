@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <!-- <link
+      rel="stylesheet"
+      type="text/css"
+      href="https://docs.dhtmlx.com/gantt/codebase/dhtmlxgantt.css"
+    />
+    <script src="https://docs.dhtmlx.com/gantt/codebase/dhtmlxgantt.js?v=6.1.7"></script> -->
+
+  <!-- <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.css" />
+    <script src="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.js"></script> -->
+
+  <link rel="stylesheet" href="./dhtmlxgantt.css" />
+  <script src="./dhtmlxgantt.js"></script>
+  <!-- <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet"> -->
+
+  <style type="text/css" media="screen">
+    html,
+    body {
+      margin: 0px;
+      padding: 0px;
+      height: 100%;
+      overflow: auto;
+    }
+
+    .custom-task-text {
+      color: yellow;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- <div class="flex">
+
+    <div>123</div>
+    <div>465</div>
+  </div> -->
+  <div id="gantt_here" style="width: 100%; height: 100%"></div>
+</body>
+
+<script>
+  function zoom_in() {
+    gantt.ext.zoom.zoomIn()
+    gantt.$zoomToFit = false
+    document.querySelector('.zoom_toggle').innerHTML = 'Zoom to Fit'
+  }
+  function zoom_out() {
+    gantt.ext.zoom.zoomOut()
+    gantt.$zoomToFit = false
+    document.querySelector('.zoom_toggle').innerHTML = 'Zoom to Fit'
+  }
+  // ----------------------------------------
+  document.addEventListener('DOMContentLoaded', function () {
+    // 初始化Gantt图
+    // console.log(gantt.config)
+    gantt.config.readonly = false
+
+    // 禁止调整任务长度
+    gantt.config.drag_resize = false;
+
+    // 禁止调整任务进度
+    gantt.config.drag_progress = false;
+
+    // 禁止创建任务依赖关系
+    gantt.config.drag_links = false;
+
+    gantt.plugins({
+      tooltip: true,
+      fullscreen: true
+      // click_drag: true
+    })
+
+    // 添加拖拽事件监听器
+    gantt.attachEvent("onAfterTaskDrag", function (id, mode, e) {
+      var task = gantt.getTask(id);
+      console.log("任务拖拽后的时间:", {
+        taskId: id,
+        startDate: task.start_date,
+        endDate: task.end_date
+      });
+      // 这里可以添加您的回调处理逻辑
+    });
+    // 添加拖拽后发送数据到服务器的事件监听器
+    gantt.attachEvent("onAfterTaskDrag", function (id, mode, e) {
+      // 获取所有任务数据
+      var allTasks = gantt.getTaskByTime();
+      console.log('allTasks', allTasks)
+      // 将数据发送到服务器
+      fetch('/api/update-gantt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          tasks: allTasks
+        })
+      })
+        .then(response => response.json())
+        .then(data => {
+          console.log('成功更新甘特图数据:', data);
+        })
+        .catch(error => {
+          console.error('更新甘特图数据失败:', error);
+        });
+    });
+
+    // gantt.attachEvent('onGanttReady', function (a, b, c) {
+    //   let tooltips = gantt.ext.tooltips
+    //   tooltips.tooltip.setViewport(gantt.$task_data)
+    // })
+    gantt.templates.tooltip_text = function (start, end, task) {
+      return '<b>Task:</b> ' + task.text + '<br/><b>Duration:</b> ' + task.duration
+    }
+
+    gantt.templates.task_text = function (start, end, task) {
+      // console.log('task', task)
+      // return '<b style="color: pink;">Text:</b> ' + task.text + ',<b> 发发:</b> ' + task.label
+      // return `发发: <div style="color: pink;">${task.text}</div>`
+      return `<div class="custom-task-text">${task.text}发发</div>`
+    }
+
+    gantt.config.xml_date = '%Y-%m-%d %H:%i'
+
+    gantt.init('gantt_here')
+    gantt.i18n.setLocale('cn')
+
+    // 配置时间刻度
+    // gantt.config.scale_unit = 'month'
+    // gantt.config.step = 1
+    // gantt.config.date_scale = '%F, %Y'
+    gantt.config.scales = [
+      { unit: 'year', step: 1, date: '%Y' },
+      {
+        unit: 'month',
+        step: 1,
+        template: function (date) {
+          // console.log('date', date)
+          return gantt.date.date_to_str('%M')(date) + ''
+        }
+      },
+      {
+        unit: 'day',
+        step: 1,
+        template: function (date) {
+          return gantt.date.date_to_str('%d')(date) + '日'
+        }
+      }
+    ]
+
+    gantt.config.scale_height = 90
+    gantt.config.row_height = 90
+    // gantt.config.bar_height = 9
+
+    // 配置列
+    gantt.config.columns = [
+      { name: 'text', label: '任务名称', tree: true, width: 250, resize: true },
+      { name: 'start_date', label: '开始时间', align: 'center', resize: true },
+      { name: 'duration', label: '持续时间', align: 'center', resize: true }
+      // { name: 'add', label: '', width: 44 }
+    ]
+
+    // 加载数据
+    var tasks = {
+      data: [
+        {
+          id: 1,
+          text: '任务 #1',
+          start_date: '2024-07-27 00:00',
+          // bar_height: 10,
+          // row_height: 110,
+          duration: 8,
+          progress: 0.6
+          // textColor: 'yellow',
+          // color: 'yellow',
+          // progressColor: 'blue'
+        },
+        {
+          id: 2,
+          text: '任务 #1',
+          // label: '任务 label  #',
+          start_date: '2024-07-27 01:00',
+          duration: 10,
+          progress: 0.4
+          // hide_bar: true
+          // color: 'blue'
+        },
+        {
+          id: 3,
+          text: '任务 #3',
+          start_date: '2024-07-27 02:00',
+          duration: 5,
+          progress: 0.2
+          // color: 'pink'
+        }
+      ],
+      // links: [
+      //   { id: 1, source: 1, target: 2, type: '1' },
+      //   { id: 2, source: 2, target: 3, type: '0' }
+      // ]
+    }
+    // gantt.templates.task_text = function (start, end, task) {
+    //   return '<b>Text:</b> ' + task.text + ',<b> Holders:</b> ' + task.users
+    // }
+
+
+    gantt.parse(tasks)
+  })
+</script>
+
+</html>

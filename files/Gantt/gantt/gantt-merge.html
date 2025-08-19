@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head>
+    <!-- <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.css" />
+    <script src="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.js"></script> -->
+    <link rel="stylesheet" href="./dhtmlxgantt.css" />
+    <script src="./dhtmlxgantt.js"></script>
+    <style>
+      .merged-row {
+        height: 68px; /* Adjust based on your row height */
+        display: flex;
+        align-items: center;
+        position: relative;
+        z-index: 10;
+      }
+      .gantt_cell {
+        overflow: visible !important;
+      }
+      .gantt_row,
+      .gantt_task_row {
+        border-bottom: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="gantt_here" style="width: 100%; height: 600px"></div>
+    <script>
+      gantt.config.select = false
+      gantt.config.columns = [
+        {
+          name: 'text',
+          label: 'Task name',
+          // tree: true,
+          width: '*',
+          template: function (obj, a) {
+            console.log('obj', obj, a)
+            if (obj.$index % 2 === 0) {
+              return "<div class='merged-row'>" + obj.text + '**</div>'
+            } else {
+              return (
+                "<div class='merged-row' style='visibility: hidden;border-bottom: none;'>" +
+                obj.text +
+                '--</div>'
+              )
+            }
+          }
+        },
+        { name: 'start_date', label: 'Start time', align: 'center', width: 80 },
+        { name: 'duration', label: 'Duration', align: 'center', width: 60 }
+      ]
+
+      gantt.init('gantt_here')
+
+      gantt.parse({
+        data: [
+          { id: 1, text: 'Project #1', start_date: '01-04-2023', duration: 18 },
+          { id: 2, text: 'Task #1', start_date: '02-04-2023', duration: 8, parent: 0 },
+          { id: 3, text: 'Task #2', start_date: '11-04-2023', duration: 8, parent: 0 },
+          { id: 4, text: 'Task #3', start_date: '13-04-2023', duration: 6, parent: 0 },
+          { id: 5, text: 'Task #4', start_date: '16-04-2023', duration: 6, parent: 0 },
+          { id: 6, text: 'Task #5', start_date: '14-04-2023', duration: 8, parent: 0 }
+        ]
+      })
+    </script>
+  </body>
+</html>

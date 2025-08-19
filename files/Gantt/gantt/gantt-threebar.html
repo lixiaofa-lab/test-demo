@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>三段颜色 Gantt</title>
+  <!-- <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.css"> -->
+  <link rel="stylesheet" href="./dhtmlxgantt.css" />
+  <script src="./dhtmlxgantt999.js"></script>
+  <style>
+    html,
+    body {
+      height: 100%;
+      padding: 0;
+      margin: 0;
+    }
+
+    #gantt_here {
+      width: 100%;
+      height: 100%;
+    }
+
+    .custom-three-color-bar {
+      background: #fff !important;
+      border: 1px solid #ccc;
+      padding: 0;
+      height: 100%;
+      display: flex;
+    }
+
+    .custom-three-color-bar>div {
+      height: 100%;
+      min-width: 1px;
+      flex: 1 1 auto;
+    }
+
+    .gantt_tooltip {
+      background: #fff;
+      border: 1px solid #ccc;
+      padding: 10px;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="gantt_here"></div>
+  <script>
+    // 初始化 Gantt 配置
+    gantt.config.scale_unit = "day";
+    gantt.config.date_scale = "%m-%d";
+    gantt.config.date_format = "%Y-%m-%d %H:%i";
+    gantt.config.drag_resize = true;
+    gantt.config.drag_move = true;
+
+    gantt.plugins({
+      tooltip: true,
+    })
+    // 任务 class 样式名
+    gantt.templates.task_class = function (start, end, task) {
+      return "custom-three-color-bar";
+    };
+
+    // 不显示默认任务文字
+    gantt.templates.task_text = function () {
+      return "";
+    };
+
+    // 自定义tooltip
+    gantt.templates.tooltip_text = function (start, end, task) {
+      const partA = new Date(task.partA);
+      const partB = new Date(task.partB);
+
+      return `<div class="gantt_tooltip">
+        <strong>${task.text}</strong><br>
+        <span style="color: red;">● 红色段:</span> ${start.toLocaleDateString()} - ${partA.toLocaleDateString()}<br>
+        <span style="color: orange;">● 黄色段:</span> ${partA.toLocaleDateString()} - ${partB.toLocaleDateString()}<br>
+        <span style="color: blue;">● 蓝色段:</span> ${partB.toLocaleDateString()} - ${end.toLocaleDateString()}
+      </div>`;
+    };
+
+    // 渲染后的自定义函数：生成三段颜色
+    function renderThreeColorSegments(task, tempPartA, tempPartB, node) {
+      const taskEl = node;
+      if (!taskEl) return; // 不再兜底 getTaskNode
+
+      // 全部转为Date对象
+      const start = new Date(task.start_date);
+      const end = new Date(task.end_date);
+      // 拖拽时用临时 partA/partB，否则用原始
+      const a = tempPartA ? new Date(tempPartA) : new Date(task.partA);
+      const b = tempPartB ? new Date(tempPartB) : new Date(task.partB);
+
+      if (isNaN(a.getTime()) || isNaN(b.getTime()) || isNaN(start.getTime()) || isNaN(end.getTime())) return;
+
+      const total = end.getTime() - start.getTime();
+      const partAWidth = ((a.getTime() - start.getTime()) / total) * 100;
+      const partBWidth = ((b.getTime() - a.getTime()) / total) * 100;
+      const partCWidth = 100 - partAWidth - partBWidth;
+
+      taskEl.innerHTML = "";
+
+      // 红色段
+      const red = document.createElement("div");
+      red.style.background = "red";
+      red.style.width = `${partAWidth}%`;
+
+      // 黄色段
+      const yellow = document.createElement("div");
+      yellow.style.background = "yellow";
+      yellow.style.width = `${partBWidth}%`;
+
+      // 蓝色段
+      const blue = document.createElement("div");
+      blue.style.background = "blue";
+      blue.style.width = `${partCWidth}%`;
+
+      taskEl.appendChild(red);
+      taskEl.appendChild(yellow);
+      taskEl.appendChild(blue);
+    }
+
+    // 存储每个任务的比例关系
+    const taskRatios = {};
+
+    // 初始化时保存任务的比例关系
+    function saveTaskRatios() {
+      gantt.eachTask(function (task) {
+        const start = new Date(task.start_date);
+        const end = new Date(task.end_date);
+        const partA = new Date(task.partA);
+        const partB = new Date(task.partB);
+        const duration = end - start;
+
+        taskRatios[task.id] = {
+          partARatio: (partA - start) / duration,
+          partBRatio: (partB - partA) / duration
+        };
+      });
+    }
+
+    // 更新任务的分段时间（拖拽后调用）
+    function updateTaskSegments(id) {
+      const task = gantt.getTask(id);
+      if (!task || !taskRatios[task.id]) return;
+
+      // 计算新的分段时间
+      const start = task.start_date;
+      const end = task.end_date;
+      const duration = end - start;
+
+      // 使用保存的比例关系
+      const ratios = taskRatios[task.id];
+      const partARatio = ratios.partARatio;
+      const partBRatio = ratios.partBRatio;
+
+      // 计算新的分段时间
+      const newPartA = new Date(start.getTime() + duration * partARatio);
+      const newPartB = new Date(newPartA.getTime() + duration * partBRatio);
+
+      // 更新任务数据
+      task.partA = newPartA.toISOString();
+      task.partB = newPartB.toISOString();
+
+      // 重新渲染颜色
+      renderThreeColorSegments(task, newPartA, newPartB);
+
+      console.log(`任务 ${id} 更新后的时间:`, {
+        start: start,
+        end: end,
+        partA: newPartA,
+        partB: newPartB
+      });
+    }
+
+    // 拖拽渲染循环句柄
+    let dragRAF = null;
+    let dragTaskId = null;
+
+    function dragRenderLoop() {
+      if (dragTaskId != null) {
+        const currentTask = gantt.getTask(dragTaskId);
+        if (currentTask && taskRatios[dragTaskId]) {
+          // 动态计算 partA/partB
+          const start = currentTask.start_date;
+          const end = currentTask.end_date;
+          const duration = end - start;
+          const ratios = taskRatios[dragTaskId];
+          const partARatio = ratios.partARatio;
+          const partBRatio = ratios.partBRatio;
+          const newPartA = new Date(start.getTime() + duration * partARatio);
+          const newPartB = new Date(newPartA.getTime() + duration * partBRatio);
+          const node = gantt.getTaskNode(dragTaskId);
+          renderThreeColorSegments(currentTask, newPartA, newPartB, node);
+        } else if (currentTask) {
+          const node = gantt.getTaskNode(dragTaskId);
+          renderThreeColorSegments(currentTask, null, null, node);
+        }
+        dragRAF = requestAnimationFrame(dragRenderLoop);
+      }
+    }
+
+    // 拖拽开始时，启动渲染循环
+    gantt.attachEvent("onBeforeTaskDrag", function (id, mode, e) {
+      dragTaskId = id;
+      dragRAF = requestAnimationFrame(dragRenderLoop);
+      return true;
+    });
+
+    // 拖拽过程中不再手动渲染，由循环负责
+    gantt.attachEvent("onTaskDrag", function (id, mode, task, original) {
+      // 空实现，渲染交给 dragRenderLoop
+    });
+
+    // 拖拽结束时，停止渲染循环并全量刷新
+    gantt.attachEvent("onAfterTaskDrag", function (id, mode, task, original) {
+      if (dragRAF) {
+        cancelAnimationFrame(dragRAF);
+        dragRAF = null;
+      }
+      dragTaskId = null;
+      updateTaskSegments(id);
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+      draggedTaskIds.add(id);
+    });
+
+    // 拖拽取消时，停止渲染循环并全量刷新
+    gantt.attachEvent("onTaskDragCancel", function (id, mode, task, original) {
+      if (dragRAF) {
+        cancelAnimationFrame(dragRAF);
+        dragRAF = null;
+      }
+      dragTaskId = null;
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 拖动任务后
+    gantt.attachEvent("onAfterTaskUpdate", function (id) {
+      updateTaskSegments(id);
+      // 确保所有任务都有颜色
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 调整大小后
+    gantt.attachEvent("onAfterTaskResize", function (id, mode, task) {
+      updateTaskSegments(id);
+      // 确保所有任务都有颜色
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 任何任务更新后重新渲染所有任务
+    gantt.attachEvent("onAfterTaskAdd", function (id) {
+      setTimeout(() => {
+        // 保存新任务的比例关系
+        const newTask = gantt.getTask(id);
+        if (newTask) {
+          const start = new Date(newTask.start_date);
+          const end = new Date(newTask.end_date);
+          const partA = new Date(newTask.partA);
+          const partB = new Date(newTask.partB);
+          const duration = end - start;
+
+          taskRatios[newTask.id] = {
+            partARatio: (partA - start) / duration,
+            partBRatio: (partB - partA) / duration
+          };
+        }
+
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 任务编辑后重新渲染所有任务
+    gantt.attachEvent("onAfterTaskEdit", function (id) {
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 全局渲染事件 - 确保任何重新渲染后都保持颜色
+    gantt.attachEvent("onGanttRender", function () {
+      setTimeout(() => {
+        gantt.eachTask(function (task) {
+          const node = gantt.getTaskNode(task.id);
+          renderThreeColorSegments(task, null, null, node);
+        });
+      }, 10);
+    });
+
+    // 在全局定义
+    const draggedTaskIds = new Set(); 
+
+    // 初始化 Gantt
+    gantt.init("gantt_here");
+
+    // onTaskRendered 事件，滚动时也能渲染
+    gantt.attachEvent("onTaskRendered", function (task, node) {
+      renderThreeColorSegments(task, null, null, node);
+      return true;
+    });
+
+    // 任务数据（包含 partA 和 partB）
+    gantt.parse({
+      data: [
+        {
+          id: 1,
+          text: "三段颜色任务",
+          start_date: "2025-07-01 00:00",
+          end_date: "2025-07-10 00:00",
+          partA: "2025-07-04 00:00",
+          partB: "2025-07-07 00:00"
+        },
+        {
+          id: 2,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 3,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 4,
+          text: "三段颜色任务",
+          start_date: "2025-07-01 00:00",
+          end_date: "2025-07-10 00:00",
+          partA: "2025-07-04 00:00",
+          partB: "2025-07-07 00:00"
+        },
+        {
+          id: 5,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 6,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 7,
+          text: "三段颜色任务",
+          start_date: "2025-07-01 00:00",
+          end_date: "2025-07-10 00:00",
+          partA: "2025-07-04 00:00",
+          partB: "2025-07-07 00:00"
+        },
+        {
+          id: 8,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 9,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 10,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 11,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 12,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 13,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 14,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 15,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 16,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 17,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 18,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 19,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 20,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+        {
+          id: 21,
+          text: "另一个三段任务",
+          start_date: "2025-07-15 00:00",
+          end_date: "2025-07-25 00:00",
+          partA: "2025-07-18 00:00",
+          partB: "2025-07-22 00:00"
+        },
+      ]
+    });
+
+    // 数据加载完成后保存比例关系并强制渲染所有任务
+    setTimeout(() => {
+      saveTaskRatios(); // 保存所有任务的比例关系
+      gantt.eachTask(function (task) {
+        const node = gantt.getTaskNode(task.id);
+        renderThreeColorSegments(task, null, null, node);
+      });
+    }, 100);
+
+    function sendDraggedTasksToServer() {
+      const tasksToSend = [];
+      draggedTaskIds.forEach(id => {
+        const task = gantt.getTask(id);
+        // 只收集你关心的字段
+        tasksToSend.push({
+          id: task.id,
+          start_date: task.start_date,
+          end_date: task.end_date,
+          partA: task.partA,
+          partB: task.partB
+        });
+      });
+
+      // 发送到服务端
+      fetch('/api/update-tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tasks: tasksToSend })
+      }).then(res => res.json())
+        .then(data => {
+          // 发送成功后清空集合
+          draggedTaskIds.clear();
+          alert('已同步到服务端');
+        });
+    }
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+
+<head>
+  <!-- <link rel="stylesheet" href="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.css" />
+    <script src="https://cdn.dhtmlx.com/gantt/edge/dhtmlxgantt.js"></script> -->
+  <link rel="stylesheet" href="./dhtmlxgantt.css" />
+  <script src="./dhtmlxgantt.js"></script>
+  <style>
+    .today {
+      background-color: #000;
+      width: 2px;
+      z-index: 100;
+    }
+
+    /* 任务条样式 */
+    .custom_task {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .custom_task .gantt_task_progress {
+      background-color: #2196F3;
+    }
+
+    .custom_task .completed_part {
+      position: absolute;
+      height: 100%;
+      background-color: #4CAF50;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+
+    .gantt_task_content {
+      position: absolute;
+      z-index: 2;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="gantt_here" style="width: 100%; height: 600px"></div>
+  <script>
+    gantt.plugins({
+      marker: true,
+      tooltip: true
+    })
+
+    gantt.config.columns = [
+      { name: 'text', label: 'Task name', width: '*' },
+      { name: 'start_date', label: 'Start time', align: 'center', width: 80 },
+      { name: 'duration', label: 'Duration', align: 'center', width: 60 }
+    ]
+
+    gantt.init('gantt_here')
+    var todayMarker = gantt.addMarker({
+      start_date: new Date(2023, 3, 2), // 当前日期
+      css: 'today',
+      text: 'Today',
+      title: 'Current Date'
+    })
+    let num = 0
+
+    // 添加自定义任务渲染器
+    gantt.templates.task_class = function (start, end, task) {
+      return "custom_task";
+    };
+
+    // 更新任务条颜色函数
+    function updateTaskColors(currentDate) {
+      var markerPos = gantt.posFromDate(currentDate);
+
+      gantt.eachTask(function (task) {
+        var taskElement = gantt.getTaskNode(task.id);
+        if (!taskElement) return;
+
+        var taskStartPos = gantt.posFromDate(task.start_date);
+        var taskEndPos = gantt.posFromDate(new Date(task.end_date));
+
+        // 检查任务是否与标记线相交
+        if (markerPos >= taskStartPos && markerPos <= taskEndPos) {
+          // 计算完成部分的宽度百分比
+          var completedWidth = markerPos - taskStartPos;
+          var totalWidth = taskEndPos - taskStartPos;
+          var completedPercent = (completedWidth / totalWidth) * 100;
+
+          // 查找或创建完成部分元素
+          var completedElement = taskElement.querySelector('.completed_part');
+          if (!completedElement) {
+            completedElement = document.createElement('div');
+            completedElement.className = 'completed_part';
+            taskElement.appendChild(completedElement);
+          }
+
+          // 设置完成部分的宽度
+          completedElement.style.width = completedPercent + '%';
+        }
+        // 如果标记线已经超过任务结束时间，则整个任务显示为完成
+        else if (markerPos > taskEndPos) {
+          var completedElement = taskElement.querySelector('.completed_part');
+          if (!completedElement) {
+            completedElement = document.createElement('div');
+            completedElement.className = 'completed_part';
+            taskElement.appendChild(completedElement);
+          }
+          completedElement.style.width = '100%';
+        }
+        // 如果标记线还未到达任务开始时间，则不显示完成部分
+        else if (markerPos < taskStartPos) {
+          var completedElement = taskElement.querySelector('.completed_part');
+          if (completedElement) {
+            completedElement.style.width = '0%';
+          }
+        }
+      });
+    }
+
+    // 每秒更新标记线位置
+    setInterval(function () {
+      num++
+      // 获取当前标记线的日期
+      var currentDate = gantt.getMarker(todayMarker).start_date
+      // 向右移动 1 小时
+      currentDate.setHours(currentDate.getHours() + 1)
+      // 将标记线文本改为显示当前时间
+      gantt.getMarker(todayMarker).text = currentDate.toLocaleString()
+      // 更新标记线
+      gantt.updateMarker(todayMarker, currentDate)
+
+      // 更新任务条颜色
+      updateTaskColors(currentDate);
+    }, 100) // 每0.1秒更新一次
+
+    gantt.parse({
+      data: [
+        {
+          id: 11,
+          text: 'Project #1',
+          progress: 0,
+          start_date: '02-04-2023 00:00',
+          duration: 13,
+        },
+        {
+          id: 12,
+          text: 'Task #1',
+          start_date: '03-04-2023 00:00',
+          duration: 5,
+          progress: 0,
+        },
+        {
+          id: 13,
+          text: 'Task #2',
+          start_date: '03-04-2023 00:00',
+          progress: 0,
+          duration: 11
+        },
+      ],
+    })
+  </script>
+</body>
+
+</html>
